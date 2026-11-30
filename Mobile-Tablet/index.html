@@ -53,6 +53,22 @@
       pointer-events: none;
     }
 
+    /* Completely hide native browser/iOS play buttons and control overlays */
+    #mobile-preloader-video::-webkit-media-controls,
+    #mobile-preloader-video::-webkit-media-controls-start-playback-button,
+    #mobile-preloader-video::-webkit-media-controls-play-button,
+    #mobile-preloader-video::-webkit-media-controls-overlay-play-button,
+    #mobile-preloader-video::-webkit-media-controls-enclosure,
+    #mobile-preloader-video::-webkit-media-controls-panel {
+      display: none !important;
+      -webkit-appearance: none !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+
     #mobile-preloader-sound-toggle {
       position: absolute;
       right: 16px;
@@ -130,14 +146,10 @@
       var toggleBtn = document.getElementById("mobile-preloader-sound-toggle");
       if (!overlay || !video || !toggleBtn) return;
 
-      var isMuted = true;
+      var isMuted = false;
       var isDone = false;
       var isFading = false;
-
-      // Start muted immediately with defaultMuted to guarantee instantaneous 0ms autoplay
-      video.muted = true;
-      video.defaultMuted = true;
-      video.volume = 0;
+      var hasStartedPlaying = false;
 
       // Lock scrolling while preloader runs
       document.body.style.overflow = "hidden";
@@ -151,25 +163,70 @@
         video.muted = muted;
         if (!muted) {
           video.volume = 1.0;
-          if (video.paused) {
-            video.play().catch(function () {});
-          }
         } else {
           video.volume = 0;
+        }
+        if (video.paused && !isDone && !isFading) {
+          video.play().catch(function () {});
         }
         updateToggleText();
       }
 
-      function startPlay() {
-        if (!isDone && !isFading && video.paused) {
-          video.play().catch(function () {});
-        }
+      // Try autoplay with sound first (instant automatic playback)
+      video.muted = false;
+      video.volume = 1.0;
+      var playPromise = video.play();
+
+      if (playPromise !== undefined) {
+        playPromise
+          .then(function () {
+            hasStartedPlaying = true;
+            isMuted = false;
+            updateToggleText();
+          })
+          .catch(function () {
+            // Autoplay with sound restricted by browser policy -> seamlessly fall back to muted autoplay
+            // so video starts playing immediately without any pause, prompt, or permission button
+            isMuted = true;
+            video.muted = true;
+            video.defaultMuted = true;
+            video.volume = 0;
+            updateToggleText();
+
+            video.play()
+              .then(function () {
+                hasStartedPlaying = true;
+              })
+              .catch(function () {
+                // If even muted autoplay is delayed (e.g. strict Low Power Mode):
+                // Listen on any touch/interaction to instantly start playback with sound
+                function onTouchStartPlay() {
+                  if (hasStartedPlaying || isDone || isFading) return;
+                  hasStartedPlaying = true;
+                  setMuted(false);
+                  cleanupTouch();
+                }
+                function cleanupTouch() {
+                  ["touchstart", "touchend", "pointerdown", "click"].forEach(function (evt) {
+                    window.removeEventListener(evt, onTouchStartPlay);
+                    if (overlay) overlay.removeEventListener(evt, onTouchStartPlay);
+                  });
+                }
+                ["touchstart", "touchend", "pointerdown", "click"].forEach(function (evt) {
+                  window.addEventListener(evt, onTouchStartPlay, { passive: true, once: true });
+                  if (overlay) overlay.addEventListener(evt, onTouchStartPlay, { passive: true, once: true });
+                });
+              });
+          });
       }
 
-      // Start playing instantly with zero delay
-      startPlay();
-      video.addEventListener("canplay", startPlay, { once: true });
-      video.addEventListener("loadeddata", startPlay, { once: true });
+      // If playing muted, the very first touch/tap anywhere immediately unmutes with sound!
+      function unlockAudioOnFirstTouch() {
+        if (!isMuted || isDone || isFading) return;
+        setMuted(false);
+      }
+      window.addEventListener("touchstart", unlockAudioOnFirstTouch, { passive: true, once: true });
+      window.addEventListener("pointerdown", unlockAudioOnFirstTouch, { passive: true, once: true });
 
       function toggleSound(e) {
         if (isFading || isDone) return;
@@ -206,6 +263,14 @@
 
       video.addEventListener("ended", finish);
       video.addEventListener("error", finish);
+
+      // Safety watchdog: If low-power mode or an extreme browser policy halts video playback
+      // and it stays at time 0 after 2.5s, gracefully finish so the user is never stuck
+      setTimeout(function () {
+        if (!isDone && !isFading && video.paused && video.currentTime === 0) {
+          finish();
+        }
+      }, 2500);
     })();
   </script>
 
