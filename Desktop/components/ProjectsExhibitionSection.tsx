@@ -258,16 +258,26 @@ export function ProjectsExhibitionSection({ onSelectProject }: ProjectsExhibitio
             </figure>
             <figure
               className="collage is-clickable"
-              onClick={() => onSelectProject?.('collage')}
+              onClick={() => {
+                if (onSelectProject) {
+                  onSelectProject('collage');
+                } else {
+                  window.open('https://www.byspark.art', '_blank', 'noopener,noreferrer');
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  onSelectProject?.('collage');
+                  if (onSelectProject) {
+                    onSelectProject('collage');
+                  } else {
+                    window.open('https://www.byspark.art', '_blank', 'noopener,noreferrer');
+                  }
                 }
               }}
               role="button"
               tabIndex={0}
-              aria-label="I shape things that dont exist"
+              aria-label="I shape things that dont exist — Open www.byspark.art in new tab"
             >
               <img src="/assets/collage.png" alt="Design portfolio collage" />
             </figure>

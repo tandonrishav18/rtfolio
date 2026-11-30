@@ -82,12 +82,14 @@ export default function App() {
     setIsCorideWebpageOpen(false);
     setSelectedProject(null);
 
-    // Explicitly do not connect anything with i shape things (collage)
+    // Connect "I shape things that dont exist" (collage) to www.byspark.art in a new tab
     if (
       projId === 'artgallery' ||
       projId === 'collage' ||
-      projId === 'ishapethings'
+      projId === 'ishapethings' ||
+      projId === 'byspark'
     ) {
+      window.open('https://www.byspark.art', '_blank', 'noopener,noreferrer');
       return;
     }
 
