@@ -3,6 +3,12 @@ import DesktopApp from '../Desktop/App';
 
 export function DesktopView() {
   useEffect(() => {
+    // Clean up early mobile boot container if user resized from phone/tablet to desktop
+    const earlyMobileContainer = document.getElementById('early-mobile-container');
+    if (earlyMobileContainer) {
+      earlyMobileContainer.remove();
+    }
+
     // Ensure desktop environment settings
     document.title = "Rishav's portfolio";
     document.documentElement.classList.add('dark');

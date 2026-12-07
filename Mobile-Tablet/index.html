@@ -8,9 +8,11 @@
   <title>.rt — Rishav Tandon | Portfolio</title>
 
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="assets/css/styles.css">
   <link rel="preload" as="video" href="newpre.mp4" type="video/mp4" fetchpriority="high">
   <link rel="preload" href="assets/fonts/caveat-latin.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high">
+  <link rel="preload" as="style" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="assets/css/styles.css"></noscript>
 
   <style>
     @font-face {
@@ -35,6 +37,8 @@
       transition: opacity 0.7s ease-out;
       user-select: none;
       -webkit-user-select: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       cursor: pointer;
     }
 
@@ -76,7 +80,7 @@
       right: calc(16px + env(safe-area-inset-right, 0px));
       bottom: calc(14px + env(safe-area-inset-bottom, 0px));
       margin: 0;
-      padding: 0;
+      padding: 12px 0 0 16px;
       line-height: 1;
       z-index: 30;
       font-family: 'Caveat', cursive, sans-serif;
@@ -87,9 +91,11 @@
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       text-align: right;
       display: inline-block;
-      transition: opacity 0.3s ease, filter 0.2s ease;
+      transition: none;
     }
 
     #mobile-preloader-sound-toggle:hover,
@@ -146,10 +152,12 @@
       var toggleBtn = document.getElementById("mobile-preloader-sound-toggle");
       if (!overlay || !video || !toggleBtn) return;
 
-      var isMuted = false;
+      var isMuted = true;
+      var userToggled = false;
       var isDone = false;
       var isFading = false;
       var hasStartedPlaying = false;
+      var lastTouchTimestamp = 0;
 
       // Lock scrolling while preloader runs
       document.body.style.overflow = "hidden";
@@ -160,7 +168,10 @@
 
       function setMuted(muted) {
         isMuted = muted;
+        // Update label text FIRST synchronously for instant 0ms feedback
+        updateToggleText();
         video.muted = muted;
+        video.defaultMuted = muted;
         if (!muted) {
           video.volume = 1.0;
         } else {
@@ -169,11 +180,11 @@
         if (video.paused && !isDone && !isFading) {
           video.play().catch(function () {});
         }
-        updateToggleText();
       }
 
       // Try autoplay with sound first (instant automatic playback)
       video.muted = false;
+      video.defaultMuted = false;
       video.volume = 1.0;
       var playPromise = video.play();
 
@@ -181,10 +192,13 @@
         playPromise
           .then(function () {
             hasStartedPlaying = true;
-            isMuted = false;
-            updateToggleText();
+            if (!userToggled) {
+              isMuted = false;
+              updateToggleText();
+            }
           })
           .catch(function () {
+            if (userToggled) return;
             // Autoplay with sound restricted by browser policy -> seamlessly fall back to muted autoplay
             // so video starts playing immediately without any pause, prompt, or permission button
             isMuted = true;
@@ -198,47 +212,37 @@
                 hasStartedPlaying = true;
               })
               .catch(function () {
-                // If even muted autoplay is delayed (e.g. strict Low Power Mode):
-                // Listen on any touch/interaction to instantly start playback with sound
-                function onTouchStartPlay() {
-                  if (hasStartedPlaying || isDone || isFading) return;
-                  hasStartedPlaying = true;
-                  setMuted(false);
-                  cleanupTouch();
-                }
-                function cleanupTouch() {
-                  ["touchstart", "touchend", "pointerdown", "click"].forEach(function (evt) {
-                    window.removeEventListener(evt, onTouchStartPlay);
-                    if (overlay) overlay.removeEventListener(evt, onTouchStartPlay);
-                  });
-                }
-                ["touchstart", "touchend", "pointerdown", "click"].forEach(function (evt) {
-                  window.addEventListener(evt, onTouchStartPlay, { passive: true, once: true });
-                  if (overlay) overlay.addEventListener(evt, onTouchStartPlay, { passive: true, once: true });
-                });
+                // In strict Low Power Mode, wait for first tap via handleToggle or watchdog
               });
           });
       }
 
-      // If playing muted, the very first touch/tap anywhere immediately unmutes with sound!
-      function unlockAudioOnFirstTouch() {
-        if (!isMuted || isDone || isFading) return;
-        setMuted(false);
-      }
-      window.addEventListener("touchstart", unlockAudioOnFirstTouch, { passive: true, once: true });
-      window.addEventListener("pointerdown", unlockAudioOnFirstTouch, { passive: true, once: true });
-
-      function toggleSound(e) {
+      function handleToggle(e) {
         if (isFading || isDone) return;
+
         if (e) {
-          e.preventDefault();
+          if (e.type === "touchend") {
+            lastTouchTimestamp = Date.now();
+            e.preventDefault();
+          } else if (e.type === "click") {
+            if (Date.now() - lastTouchTimestamp < 600) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+          }
           e.stopPropagation();
         }
+
+        userToggled = true;
+        hasStartedPlaying = true;
         setMuted(!isMuted);
       }
 
-      overlay.addEventListener("click", toggleSound);
-      toggleBtn.addEventListener("click", toggleSound);
+      toggleBtn.addEventListener("touchend", handleToggle, { passive: false });
+      toggleBtn.addEventListener("click", handleToggle);
+      overlay.addEventListener("touchend", handleToggle, { passive: false });
+      overlay.addEventListener("click", handleToggle);
 
       function finish() {
         if (isDone || isFading) return;

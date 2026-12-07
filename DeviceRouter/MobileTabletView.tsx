@@ -3,6 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 export function MobileTabletView() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [hasEarlyFrame] = useState<boolean>(() =>
+    typeof document !== 'undefined' && Boolean(document.getElementById('early-mobile-frame'))
+  );
 
   useEffect(() => {
     // 1. Preserve original document title and background styling
@@ -25,7 +28,40 @@ export function MobileTabletView() {
       favicon.href = '/Mobile-Tablet/assets/favicon.svg';
     }
 
-    // 4. Bi-directional URL Hash synchronization between top window and iframe
+    // 4. Attach to early-booted mobile iframe if present (instant 0ms load path)
+    const earlyFrame = document.getElementById('early-mobile-frame') as HTMLIFrameElement | null;
+    if (earlyFrame && !iframeRef.current) {
+      iframeRef.current = earlyFrame;
+      try {
+        const iframeWin = earlyFrame.contentWindow;
+        if (iframeWin) {
+          const bindHashSync = () => {
+            try {
+              iframeWin.addEventListener('hashchange', () => {
+                if (iframeWin.location.hash !== window.location.hash) {
+                  window.history.replaceState(null, '', iframeWin.location.hash || window.location.pathname);
+                }
+              });
+            } catch {
+              // ignore
+            }
+          };
+          if (iframeWin.document.readyState === 'complete') {
+            setIsLoaded(true);
+            bindHashSync();
+          } else {
+            earlyFrame.addEventListener('load', () => {
+              setIsLoaded(true);
+              bindHashSync();
+            });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // 5. Bi-directional URL Hash synchronization between top window and iframe
     const handleHashChange = () => {
       try {
         const iframeWin = iframeRef.current?.contentWindow;
@@ -53,6 +89,10 @@ export function MobileTabletView() {
       window.removeEventListener('hashchange', handleHashChange);
     };
   }, []);
+
+  if (hasEarlyFrame) {
+    return null;
+  }
 
   // Compute initial target source with any existing location hash
   const initialHash = typeof window !== 'undefined' ? window.location.hash : '';

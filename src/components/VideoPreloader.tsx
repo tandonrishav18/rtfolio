@@ -6,11 +6,12 @@ interface VideoPreloaderProps {
 }
 
 export const VideoPreloader: React.FC<VideoPreloaderProps> = ({ onFadeStart, onComplete }) => {
-  const [isMuted, setIsMuted] = useState(true);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const toggleTextRef = useRef<HTMLDivElement>(null);
+  const isMutedRef = useRef(true);
   const hasEndedRef = useRef(false);
 
   useEffect(() => {
@@ -50,10 +51,16 @@ export const VideoPreloader: React.FC<VideoPreloaderProps> = ({ onFadeStart, onC
     if (e) e.stopPropagation();
 
     const videoEl = videoRef.current;
-    const nextMuted = !isMuted;
-    setIsMuted(nextMuted);
+    const nextMuted = !isMutedRef.current;
+    isMutedRef.current = nextMuted;
+
+    // Update label text synchronously in the same instant as audio state (0ms lag)
+    if (toggleTextRef.current) {
+      toggleTextRef.current.textContent = nextMuted ? 'click to unmute' : 'click to mute';
+    }
 
     videoEl.muted = nextMuted;
+    videoEl.defaultMuted = nextMuted;
     if (!nextMuted) {
       videoEl.volume = 1.0;
       if (videoEl.paused) {
@@ -98,7 +105,7 @@ export const VideoPreloader: React.FC<VideoPreloaderProps> = ({ onFadeStart, onC
         autoPlay
         playsInline
         preload="auto"
-        muted={isMuted}
+        muted
         onCanPlay={() => {
           const el = videoRef.current;
           if (el && el.paused && !hasEndedRef.current) {
@@ -120,14 +127,15 @@ export const VideoPreloader: React.FC<VideoPreloaderProps> = ({ onFadeStart, onC
 
       {/* Sound Toggle Text in Bottom-Right Corner: 'click to mute' when sound on, 'click to unmute' when muted */}
       <div
+        ref={toggleTextRef}
         id="preloader-sound-toggle"
         onClick={handleToggleSound}
-        className={`absolute bottom-6 right-6 sm:bottom-8 sm:right-8 z-30 font-caveat font-normal text-[#c01e1e] text-[15px] sm:text-[17px] tracking-wide cursor-pointer select-none hover:brightness-125 transition-opacity duration-300 ${
+        className={`absolute bottom-6 right-6 sm:bottom-8 sm:right-8 z-30 font-caveat font-normal text-[#c01e1e] text-[15px] sm:text-[17px] tracking-wide cursor-pointer select-none hover:brightness-125 ${
           fontLoaded ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
         style={{ fontFamily: '"Caveat", cursive', fontWeight: 400 }}
       >
-        {isMuted ? 'click to unmute' : 'click to mute'}
+        click to unmute
       </div>
     </div>
   );
